@@ -1,0 +1,600 @@
+import { App, TFile, TFolder, CachedMetadata, Notice } from "obsidian";
+import type { SmartBreadcrumbsSettings } from "./settings";
+
+/**
+ * Represents a node in the navigation graph
+ */
+interface GraphNode {
+  /** Normalized path (lowercase, without .md) for consistent lookups */
+  normalizedPath: string;
+  /** Original file path */
+  path: string;
+  /** Display name (basename without .md) */
+  name: string;
+  /** Paths to nodes that link TO this node (potential parents) */
+  incomingLinks: Set<string>;
+  /** Paths from explicit parent properties (wiki links in frontmatter) */
+  explicitParents: Set<string>;
+  /** Whether this node has any explicit parent properties set */
+  hasExplicitParents: boolean;
+}
+
+/**
+ * Represents a path from a note back to the root
+ */
+export interface BreadcrumbPath {
+  /** Array of note paths from current note to root (inclusive) */
+  nodes: string[];
+  /** Array of display names corresponding to nodes */
+  names: string[];
+  /** Total distance (number of hops) */
+  distance: number;
+}
+
+/**
+ * Result of finding breadcrumb paths
+ */
+export interface BreadcrumbResult {
+  /** Primary path to display */
+  primaryPath: BreadcrumbPath | null;
+  /** Alternative paths with the same minimal distance */
+  alternatePaths: BreadcrumbPath[];
+  /** Error message if something went wrong */
+  error?: string;
+}
+
+/**
+ * Statistics about the graph
+ */
+export interface GraphStats {
+  nodeCount: number;
+  edgeCount: number;
+}
+
+/**
+ * Navigation graph for computing breadcrumb paths using Dijkstra's algorithm.
+ * 
+ * The graph represents notes as nodes and links/parent relationships as edges.
+ * Edges are directed from child to parent (reverse of link direction) so that
+ * Dijkstra's algorithm can find the shortest path FROM a note TO the root.
+ */
+export class NavigationGraph {
+  private app: App;
+  private settings: SmartBreadcrumbsSettings;
+  
+  /** Map from normalized path to graph node */
+  private nodes: Map<string, GraphNode> = new Map();
+  
+  /** Cache of computed paths: normalized path -> BreadcrumbResult */
+  private pathCache: Map<string, BreadcrumbResult> = new Map();
+  
+  /** Normalized path of the root note */
+  private rootPath: string | null = null;
+  
+  /** Whether the graph has been built */
+  private isBuilt: boolean = false;
+
+  constructor(app: App, settings: SmartBreadcrumbsSettings) {
+    this.app = app;
+    this.settings = settings;
+  }
+
+  /**
+   * Updates the settings reference
+   */
+  updateSettings(settings: SmartBreadcrumbsSettings): void {
+    this.settings = settings;
+  }
+
+  /**
+   * Normalizes a path for case-insensitive comparison
+   */
+  private normalizePath(path: string): string {
+    return path.toLowerCase().replace(/\.md$/i, "");
+  }
+
+  /**
+   * Normalizes a note name for case-insensitive comparison
+   */
+  private normalizeName(name: string): string {
+    return name.toLowerCase().replace(/\.md$/i, "");
+  }
+
+  /**
+   * Checks if a file is within the permanent notes folder
+   */
+  private isInPermanentNotesFolder(file: TFile): boolean {
+    const folder = this.settings.permanentNotesFolder;
+    if (!folder || folder.trim() === "") {
+      return true; // If no folder specified, include all notes
+    }
+    // Check if the file path starts with the folder path
+    const normalizedFolder = folder.replace(/\/$/, ""); // Remove trailing slash
+    return file.path.startsWith(normalizedFolder + "/") || 
+           file.parent?.path === normalizedFolder;
+  }
+
+  /**
+   * Extracts wiki links from a frontmatter property value.
+   * Handles both single values and arrays.
+   */
+  private extractWikiLinksFromProperty(value: unknown): string[] {
+    const links: string[] = [];
+    const wikiLinkRegex = /\[\[([^\]|#]+)(?:[|#][^\]]*)?]]/g;
+
+    const extractFromString = (str: string) => {
+      let match;
+      while ((match = wikiLinkRegex.exec(str)) !== null) {
+        links.push(match[1].trim());
+      }
+    };
+
+    if (typeof value === "string") {
+      extractFromString(value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === "string") {
+          extractFromString(item);
+        }
+      }
+    }
+
+    return links;
+  }
+
+  /**
+   * Resolves a link text to a normalized path
+   */
+  private resolveLinkToPath(linkText: string, sourcePath: string): string | null {
+    const file = this.app.metadataCache.getFirstLinkpathDest(linkText, sourcePath);
+    if (file && file instanceof TFile) {
+      return this.normalizePath(file.path);
+    }
+    return null;
+  }
+
+  /**
+   * Builds the navigation graph from all notes in the vault.
+   * Shows a progress notice during initial build.
+   */
+  async build(showProgress: boolean = true): Promise<void> {
+    let notice: Notice | null = null;
+    
+    if (showProgress) {
+      notice = new Notice("Smart Breadcrumbs: Building navigation graph...", 0);
+    }
+
+    try {
+      this.nodes.clear();
+      this.pathCache.clear();
+      this.rootPath = null;
+
+      // Get all markdown files
+      const allFiles = this.app.vault.getMarkdownFiles();
+      
+      // Filter to only files in the permanent notes folder
+      const files = allFiles.filter((f) => this.isInPermanentNotesFolder(f));
+
+      if (showProgress && notice) {
+        notice.setMessage(`Smart Breadcrumbs: Processing ${files.length} notes...`);
+      }
+
+      // First pass: Create all nodes
+      for (const file of files) {
+        const normalizedPath = this.normalizePath(file.path);
+        const node: GraphNode = {
+          normalizedPath,
+          path: file.path,
+          name: file.basename,
+          incomingLinks: new Set(),
+          explicitParents: new Set(),
+          hasExplicitParents: false,
+        };
+        this.nodes.set(normalizedPath, node);
+
+        // Check if this is the root note
+        if (this.normalizeName(file.basename) === this.normalizeName(this.settings.rootNoteName)) {
+          this.rootPath = normalizedPath;
+        }
+      }
+
+      // Second pass: Build edges
+      for (const file of files) {
+        const normalizedPath = this.normalizePath(file.path);
+        const metadata = this.app.metadataCache.getFileCache(file);
+        
+        if (!metadata) continue;
+
+        // Process frontmatter parent properties
+        if (metadata.frontmatter) {
+          for (const prop of this.settings.parentProperties) {
+            const value = metadata.frontmatter[prop];
+            if (value !== undefined && value !== null) {
+              const parentLinks = this.extractWikiLinksFromProperty(value);
+              for (const linkText of parentLinks) {
+                const parentPath = this.resolveLinkToPath(linkText, file.path);
+                if (parentPath && this.nodes.has(parentPath)) {
+                  const node = this.nodes.get(normalizedPath);
+                  if (node) {
+                    node.explicitParents.add(parentPath);
+                    node.hasExplicitParents = true;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Process outgoing links to build incoming links for other notes
+        // We create edges FROM target TO source (reverse direction)
+        // because we want to find paths FROM current note TO root
+        if (metadata.links) {
+          for (const link of metadata.links) {
+            const targetPath = this.resolveLinkToPath(link.link, file.path);
+            if (targetPath && this.nodes.has(targetPath)) {
+              // The current file links to targetPath
+              // So current file is a potential parent of targetPath (via incoming link)
+              // We add current file to targetPath's incomingLinks
+              const targetNode = this.nodes.get(targetPath);
+              if (targetNode) {
+                targetNode.incomingLinks.add(normalizedPath);
+              }
+            }
+          }
+        }
+      }
+
+      this.isBuilt = true;
+
+      if (showProgress && notice) {
+        notice.setMessage(`Smart Breadcrumbs: Graph built with ${this.nodes.size} notes`);
+        setTimeout(() => notice?.hide(), 2000);
+      }
+    } catch (error) {
+      console.error("Smart Breadcrumbs: Error building graph", error);
+      if (notice) {
+        notice.setMessage("Smart Breadcrumbs: Error building graph");
+        setTimeout(() => notice?.hide(), 3000);
+      }
+    }
+  }
+
+  /**
+   * Rebuilds the graph (clears cache first)
+   */
+  async rebuild(): Promise<void> {
+    await this.build(true);
+  }
+
+  /**
+   * Updates the graph for a single file change
+   */
+  async updateFile(file: TFile): Promise<void> {
+    if (!this.isBuilt) return;
+
+    const isInFolder = this.isInPermanentNotesFolder(file);
+    const normalizedPath = this.normalizePath(file.path);
+    const existingNode = this.nodes.get(normalizedPath);
+
+    if (!isInFolder) {
+      // File is not in our folder - remove it if it was tracked
+      if (existingNode) {
+        this.removeNode(normalizedPath);
+      }
+      return;
+    }
+
+    // Clear path cache since relationships may have changed
+    this.pathCache.clear();
+
+    // Remove old edges involving this node
+    if (existingNode) {
+      // Remove this node from other nodes' incomingLinks
+      for (const [, node] of this.nodes) {
+        node.incomingLinks.delete(normalizedPath);
+      }
+    }
+
+    // Create or update the node
+    const node: GraphNode = {
+      normalizedPath,
+      path: file.path,
+      name: file.basename,
+      incomingLinks: existingNode?.incomingLinks || new Set(),
+      explicitParents: new Set(),
+      hasExplicitParents: false,
+    };
+
+    // Update explicit parents from frontmatter
+    const metadata = this.app.metadataCache.getFileCache(file);
+    if (metadata?.frontmatter) {
+      for (const prop of this.settings.parentProperties) {
+        const value = metadata.frontmatter[prop];
+        if (value !== undefined && value !== null) {
+          const parentLinks = this.extractWikiLinksFromProperty(value);
+          for (const linkText of parentLinks) {
+            const parentPath = this.resolveLinkToPath(linkText, file.path);
+            if (parentPath && this.nodes.has(parentPath)) {
+              node.explicitParents.add(parentPath);
+              node.hasExplicitParents = true;
+            }
+          }
+        }
+      }
+    }
+
+    this.nodes.set(normalizedPath, node);
+
+    // Update incoming links for notes this file links to
+    if (metadata?.links) {
+      for (const link of metadata.links) {
+        const targetPath = this.resolveLinkToPath(link.link, file.path);
+        if (targetPath && this.nodes.has(targetPath)) {
+          const targetNode = this.nodes.get(targetPath);
+          if (targetNode) {
+            targetNode.incomingLinks.add(normalizedPath);
+          }
+        }
+      }
+    }
+
+    // Check if this is the root note
+    if (this.normalizeName(file.basename) === this.normalizeName(this.settings.rootNoteName)) {
+      this.rootPath = normalizedPath;
+    }
+  }
+
+  /**
+   * Removes a node from the graph
+   */
+  removeNode(normalizedPath: string): void {
+    if (!this.isBuilt) return;
+
+    // Clear path cache
+    this.pathCache.clear();
+
+    // Remove from other nodes' incoming links
+    for (const [, node] of this.nodes) {
+      node.incomingLinks.delete(normalizedPath);
+    }
+
+    // Remove the node itself
+    this.nodes.delete(normalizedPath);
+
+    // Update root if necessary
+    if (this.rootPath === normalizedPath) {
+      this.rootPath = null;
+      // Try to find the root again
+      for (const [path, node] of this.nodes) {
+        if (this.normalizeName(node.name) === this.normalizeName(this.settings.rootNoteName)) {
+          this.rootPath = path;
+          break;
+        }
+      }
+    }
+  }
+
+  /**
+   * Removes a file from the graph
+   */
+  removeFile(path: string): void {
+    this.removeNode(this.normalizePath(path));
+  }
+
+  /**
+   * Handles file rename
+   */
+  handleRename(oldPath: string, newFile: TFile): void {
+    this.removeFile(oldPath);
+    // The file will be re-added through updateFile when triggered
+  }
+
+  /**
+   * Gets the potential parents for a node based on the priority rules:
+   * - If explicit parents exist, use only those
+   * - Otherwise, use incoming links
+   */
+  private getPotentialParents(node: GraphNode): string[] {
+    if (node.hasExplicitParents) {
+      return Array.from(node.explicitParents);
+    }
+    return Array.from(node.incomingLinks);
+  }
+
+  /**
+   * Finds all shortest paths from a note to the root using Dijkstra's algorithm.
+   * 
+   * This implementation finds ALL paths with the minimal distance, not just one.
+   * It uses a modified Dijkstra's that tracks all predecessors with equal distance.
+   */
+  findPaths(filePath: string): BreadcrumbResult {
+    const normalizedPath = this.normalizePath(filePath);
+
+    // Check cache first
+    const cached = this.pathCache.get(normalizedPath);
+    if (cached) {
+      return cached;
+    }
+
+    // Validate graph state
+    if (!this.isBuilt) {
+      return { primaryPath: null, alternatePaths: [], error: "Graph not built" };
+    }
+
+    if (!this.rootPath) {
+      return { primaryPath: null, alternatePaths: [], error: "Root note not found" };
+    }
+
+    const startNode = this.nodes.get(normalizedPath);
+    if (!startNode) {
+      return { primaryPath: null, alternatePaths: [], error: "Note not in graph" };
+    }
+
+    // Don't show breadcrumbs on root note
+    if (normalizedPath === this.rootPath) {
+      return { primaryPath: null, alternatePaths: [] };
+    }
+
+    // Dijkstra's algorithm with tracking of all equal-distance predecessors
+    const distances: Map<string, number> = new Map();
+    const predecessors: Map<string, Set<string>> = new Map();
+    const visited: Set<string> = new Set();
+    
+    // Priority queue: [distance, path]
+    // Using array and sorting (simple implementation)
+    const queue: [number, string][] = [[0, normalizedPath]];
+    
+    distances.set(normalizedPath, 0);
+    predecessors.set(normalizedPath, new Set());
+
+    while (queue.length > 0) {
+      // Sort by distance and get minimum
+      queue.sort((a, b) => a[0] - b[0]);
+      const [currentDist, currentPath] = queue.shift()!;
+
+      if (visited.has(currentPath)) continue;
+      visited.add(currentPath);
+
+      // If we reached the root, we can stop exploring further
+      // (but we continue to find all paths with the same distance)
+      if (currentPath === this.rootPath) continue;
+
+      const currentNode = this.nodes.get(currentPath);
+      if (!currentNode) continue;
+
+      // Get potential parents based on priority rules
+      const parents = this.getPotentialParents(currentNode);
+
+      for (const parentPath of parents) {
+        if (!this.nodes.has(parentPath)) continue;
+
+        const newDist = currentDist + 1;
+        const existingDist = distances.get(parentPath);
+
+        if (existingDist === undefined || newDist < existingDist) {
+          // Found a shorter path
+          distances.set(parentPath, newDist);
+          predecessors.set(parentPath, new Set([currentPath]));
+          queue.push([newDist, parentPath]);
+        } else if (newDist === existingDist) {
+          // Found an equal-length path
+          predecessors.get(parentPath)?.add(currentPath);
+        }
+      }
+    }
+
+    // Check if we found a path to the root
+    const rootDistance = distances.get(this.rootPath);
+    if (rootDistance === undefined) {
+      const result: BreadcrumbResult = { primaryPath: null, alternatePaths: [] };
+      this.pathCache.set(normalizedPath, result);
+      return result;
+    }
+
+    // Reconstruct all paths from root back to start
+    const allPaths: BreadcrumbPath[] = [];
+    
+    const reconstructPaths = (current: string, pathSoFar: string[]): void => {
+      pathSoFar.push(current);
+      
+      if (current === normalizedPath) {
+        // We've reached the start - this is a complete path
+        // Reverse it to get path from start to root
+        const reversedPath = [...pathSoFar].reverse();
+        const names = reversedPath.map((p) => {
+          const node = this.nodes.get(p);
+          return node ? node.name : p;
+        });
+        allPaths.push({
+          nodes: reversedPath.map((p) => this.nodes.get(p)?.path || p),
+          names,
+          distance: rootDistance,
+        });
+      } else {
+        // Continue reconstruction
+        const preds = predecessors.get(current);
+        if (preds) {
+          for (const pred of preds) {
+            reconstructPaths(pred, [...pathSoFar]);
+          }
+        }
+      }
+    };
+
+    reconstructPaths(this.rootPath, []);
+
+    // Sort paths alphabetically for tie-breaking
+    allPaths.sort((a, b) => {
+      // Compare path segments from start to end
+      for (let i = 0; i < Math.min(a.names.length, b.names.length); i++) {
+        const cmp = a.names[i].localeCompare(b.names[i]);
+        if (cmp !== 0) return cmp;
+      }
+      return a.names.length - b.names.length;
+    });
+
+    const result: BreadcrumbResult = {
+      primaryPath: allPaths[0] || null,
+      alternatePaths: allPaths.slice(1),
+    };
+
+    this.pathCache.set(normalizedPath, result);
+    return result;
+  }
+
+  /**
+   * Clears the path cache
+   */
+  clearPathCache(): void {
+    this.pathCache.clear();
+  }
+
+  /**
+   * Gets statistics about the graph
+   */
+  getStats(): GraphStats {
+    let edgeCount = 0;
+    for (const [, node] of this.nodes) {
+      if (node.hasExplicitParents) {
+        edgeCount += node.explicitParents.size;
+      } else {
+        edgeCount += node.incomingLinks.size;
+      }
+    }
+    return {
+      nodeCount: this.nodes.size,
+      edgeCount,
+    };
+  }
+
+  /**
+   * Checks if a file path is within the permanent notes folder
+   */
+  isPathInScope(filePath: string): boolean {
+    const folder = this.settings.permanentNotesFolder;
+    if (!folder || folder.trim() === "") {
+      return true;
+    }
+    const normalizedFolder = folder.replace(/\/$/, "");
+    const normalizedPath = filePath.replace(/\/$/, "");
+    return normalizedPath.startsWith(normalizedFolder + "/") ||
+           normalizedPath.split("/").slice(0, -1).join("/") === normalizedFolder;
+  }
+
+  /**
+   * Gets the root note path
+   */
+  getRootPath(): string | null {
+    if (this.rootPath) {
+      return this.nodes.get(this.rootPath)?.path || null;
+    }
+    return null;
+  }
+
+  /**
+   * Checks if the graph has been built
+   */
+  isReady(): boolean {
+    return this.isBuilt;
+  }
+}
