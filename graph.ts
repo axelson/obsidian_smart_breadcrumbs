@@ -498,15 +498,13 @@ export class NavigationGraph {
       pathSoFar.push(current);
 
       if (current === normalizedPath) {
-        // We've reached the start - this is a complete path
-        // Reverse it to get path from start to root
-        const reversedPath = [...pathSoFar].reverse();
-        const names = reversedPath.map((p) => {
+        const path = [...pathSoFar];
+        const names = path.map((p) => {
           const node = this.nodes.get(p);
           return node ? node.name : p;
         });
         allPaths.push({
-          nodes: reversedPath.map((p) => this.nodes.get(p)?.path || p),
+          nodes: path.map((p) => this.nodes.get(p)?.path || p),
           names,
           distance: rootDistance,
         });
