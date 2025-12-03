@@ -384,7 +384,7 @@ export class NavigationGraph {
   /**
    * Handles file rename
    */
-  handleRename(oldPath: string, newFile: TFile): void {
+  handleRename(oldPath: string, _newFile: TFile): void {
     this.removeFile(oldPath);
     // The file will be re-added through updateFile when triggered
   }
