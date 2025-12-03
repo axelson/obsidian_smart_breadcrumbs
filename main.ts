@@ -1,5 +1,4 @@
 import {
-  App,
   Plugin,
   MarkdownView,
   TFile,
@@ -32,7 +31,7 @@ const CSS_PREFIX = "smart-breadcrumbs";
 
 /**
  * Smart Breadcrumbs Plugin
- * 
+ *
  * Displays breadcrumb navigation showing the shortest path from the current
  * note back to a configurable root/index note.
  */
@@ -338,7 +337,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
    */
   private updateBreadcrumbsForLeaf(leaf: WorkspaceLeaf): void {
     const view = leaf.view;
-    
+
     if (!(view instanceof MarkdownView)) {
       return;
     }
@@ -403,7 +402,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     const path = result.primaryPath;
     const contentEl = view.containerEl.querySelector(".markdown-source-view") ||
                       view.containerEl.querySelector(".markdown-reading-view");
-    
+
     if (!contentEl) return;
 
     // Remove existing breadcrumbs
@@ -458,13 +457,13 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
       const altIndicator = document.createElement("span");
       altIndicator.className = `${CSS_PREFIX}-alt-indicator`;
       altIndicator.textContent = `+${result.alternatePaths.length} more path${result.alternatePaths.length > 1 ? "s" : ""}`;
-      
+
       let dropdownVisible = false;
       let dropdown: HTMLElement | null = null;
 
       altIndicator.addEventListener("click", (e) => {
         e.stopPropagation();
-        
+
         if (dropdownVisible && dropdown) {
           dropdown.remove();
           dropdown = null;
@@ -485,7 +484,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
             document.removeEventListener("click", closeHandler);
           }
         };
-        
+
         setTimeout(() => {
           document.addEventListener("click", closeHandler);
         }, 0);
@@ -512,7 +511,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     for (const path of paths) {
       const item = document.createElement("div");
       item.className = `${CSS_PREFIX}-dropdown-item`;
-      
+
       const pathDisplay = document.createElement("div");
       pathDisplay.className = `${CSS_PREFIX}-dropdown-path`;
 
@@ -539,7 +538,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
       }
 
       item.appendChild(pathDisplay);
-      
+
       // Make the entire row clickable to navigate via the alternate path
       // (opens the note right before the current note in that path)
       if (path.nodes.length > 1) {

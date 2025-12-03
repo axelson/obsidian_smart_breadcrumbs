@@ -121,7 +121,7 @@ export class SmartBreadcrumbsSettingTab extends PluginSettingTab {
     );
 
     const statusEl = containerEl.createEl("div", { cls: "smart-breadcrumbs-status" });
-    
+
     if (!rootNoteFile) {
       statusEl.createEl("p", {
         text: `⚠️ Warning: Root note "${this.plugin.settings.rootNoteName}" not found.`,

@@ -1,4 +1,4 @@
-import { App, TFile, TFolder, CachedMetadata, Notice } from "obsidian";
+import { App, TFile, Notice } from "obsidian";
 import type { SmartBreadcrumbsSettings } from "./settings";
 
 /**
@@ -53,7 +53,7 @@ export interface GraphStats {
 
 /**
  * Navigation graph for computing breadcrumb paths using Dijkstra's algorithm.
- * 
+ *
  * The graph represents notes as nodes and links/parent relationships as edges.
  * Edges are directed from child to parent (reverse of link direction) so that
  * Dijkstra's algorithm can find the shortest path FROM a note TO the root.
@@ -61,16 +61,16 @@ export interface GraphStats {
 export class NavigationGraph {
   private app: App;
   private settings: SmartBreadcrumbsSettings;
-  
+
   /** Map from normalized path to graph node */
   private nodes: Map<string, GraphNode> = new Map();
-  
+
   /** Cache of computed paths: normalized path -> BreadcrumbResult */
   private pathCache: Map<string, BreadcrumbResult> = new Map();
-  
+
   /** Normalized path of the root note */
   private rootPath: string | null = null;
-  
+
   /** Whether the graph has been built */
   private isBuilt: boolean = false;
 
@@ -110,7 +110,7 @@ export class NavigationGraph {
     }
     // Check if the file path starts with the folder path
     const normalizedFolder = folder.replace(/\/$/, ""); // Remove trailing slash
-    return file.path.startsWith(normalizedFolder + "/") || 
+    return file.path.startsWith(normalizedFolder + "/") ||
            file.parent?.path === normalizedFolder;
   }
 
@@ -159,7 +159,7 @@ export class NavigationGraph {
    */
   async build(showProgress: boolean = true): Promise<void> {
     let notice: Notice | null = null;
-    
+
     if (showProgress) {
       notice = new Notice("Smart Breadcrumbs: Building navigation graph...", 0);
     }
@@ -171,7 +171,7 @@ export class NavigationGraph {
 
       // Get all markdown files
       const allFiles = this.app.vault.getMarkdownFiles();
-      
+
       // Filter to only files in the permanent notes folder
       const files = allFiles.filter((f) => this.isInPermanentNotesFolder(f));
 
@@ -202,7 +202,7 @@ export class NavigationGraph {
       for (const file of files) {
         const normalizedPath = this.normalizePath(file.path);
         const metadata = this.app.metadataCache.getFileCache(file);
-        
+
         if (!metadata) continue;
 
         // Process frontmatter parent properties
@@ -403,7 +403,7 @@ export class NavigationGraph {
 
   /**
    * Finds all shortest paths from a note to the root using Dijkstra's algorithm.
-   * 
+   *
    * This implementation finds ALL paths with the minimal distance, not just one.
    * It uses a modified Dijkstra's that tracks all predecessors with equal distance.
    */
@@ -439,11 +439,11 @@ export class NavigationGraph {
     const distances: Map<string, number> = new Map();
     const predecessors: Map<string, Set<string>> = new Map();
     const visited: Set<string> = new Set();
-    
+
     // Priority queue: [distance, path]
     // Using array and sorting (simple implementation)
     const queue: [number, string][] = [[0, normalizedPath]];
-    
+
     distances.set(normalizedPath, 0);
     predecessors.set(normalizedPath, new Set());
 
@@ -493,10 +493,10 @@ export class NavigationGraph {
 
     // Reconstruct all paths from root back to start
     const allPaths: BreadcrumbPath[] = [];
-    
+
     const reconstructPaths = (current: string, pathSoFar: string[]): void => {
       pathSoFar.push(current);
-      
+
       if (current === normalizedPath) {
         // We've reached the start - this is a complete path
         // Reverse it to get path from start to root
