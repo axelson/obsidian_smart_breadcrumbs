@@ -172,14 +172,15 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
       .${CSS_PREFIX}-dropdown {
         position: absolute;
         top: 100%;
-        right: 0;
+        /* Hack: ideally this would be positioned to start at the same spot as the main breadcrumb list */
+        left: -200px;
         z-index: 100;
         background-color: var(--background-primary);
         border: 1px solid var(--background-modifier-border);
         border-radius: 6px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
         padding: 8px 0;
-        min-width: 200px;
+        min-width: 600px;
         max-width: 400px;
         max-height: 300px;
         overflow-y: auto;
