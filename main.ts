@@ -36,11 +36,11 @@ const CSS_PREFIX = "smart-breadcrumbs";
  * note back to a configurable root/index note.
  */
 export default class SmartBreadcrumbsPlugin extends Plugin {
-  settings: SmartBreadcrumbsSettings;
-  graph: NavigationGraph;
+  settings: SmartBreadcrumbsSettings = DEFAULT_SETTINGS;
+  graph: NavigationGraph | undefined;
 
   /** Debounced function for handling file modifications */
-  private debouncedUpdate: Debouncer<[TFile], void>;
+  private debouncedUpdate: Debouncer<[TFile], void> | undefined;
 
   /** Set of breadcrumb container elements for cleanup */
   private breadcrumbContainers: WeakMap<HTMLElement, HTMLElement> = new WeakMap();
@@ -63,6 +63,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     // Create debounced update function
     this.debouncedUpdate = debounce(
       async (file: TFile) => {
+        if (!this.graph) throw "Graph not initialized";
         await this.graph.updateFile(file);
         this.refreshAllBreadcrumbs();
       },
@@ -72,6 +73,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
 
     // Build graph when layout is ready
     this.app.workspace.onLayoutReady(async () => {
+      if (!this.graph) throw "Graph not initialized";
       await this.graph.build(true);
       this.registerFileEvents();
       this.registerViewEvents();
@@ -95,6 +97,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
    * Saves plugin settings to disk
    */
   async saveSettings(): Promise<void> {
+    if (!this.graph) throw "Graph not initialized";
     await this.saveData(this.settings);
     this.graph.updateSettings(this.settings);
     this.graph.clearPathCache();
@@ -105,6 +108,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
    * Rebuilds the navigation graph
    */
   async rebuildGraph(): Promise<void> {
+    if (!this.graph) throw "Graph not initialized";
     await this.graph.rebuild();
     this.refreshAllBreadcrumbs();
   }
@@ -222,8 +226,9 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     // Handle file modifications
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
+        if (!this.graph) throw "Graph not initialized";
         if (file instanceof TFile && file.extension === "md") {
-          this.debouncedUpdate(file);
+          this.debouncedUpdate && this.debouncedUpdate(file);
         }
       })
     );
@@ -234,6 +239,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
         if (file instanceof TFile && file.extension === "md") {
           // Wait a bit for metadata to be available
           setTimeout(async () => {
+            if (!this.graph) throw "Graph not initialized";
             await this.graph.updateFile(file);
             this.refreshAllBreadcrumbs();
           }, 100);
@@ -244,6 +250,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     // Handle file deletion
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
+        if (!this.graph) throw "Graph not initialized";
         if (file instanceof TFile && file.extension === "md") {
           this.graph.removeFile(file.path);
           this.refreshAllBreadcrumbs();
@@ -259,6 +266,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     // Handle file rename
     this.registerEvent(
       this.app.vault.on("rename", async (file, oldPath) => {
+        if (!this.graph) throw "Graph not initialized";
         if (file instanceof TFile && file.extension === "md") {
           this.graph.handleRename(oldPath, file);
           await this.graph.updateFile(file);
@@ -278,8 +286,9 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     // Handle metadata cache updates (for frontmatter changes)
     this.registerEvent(
       this.app.metadataCache.on("changed", (file) => {
+        if (!this.graph) throw "Graph not initialized";
         if (file.extension === "md") {
-          this.debouncedUpdate(file);
+          this.debouncedUpdate && this.debouncedUpdate(file);
         }
       })
     );
@@ -336,6 +345,7 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
    * Updates breadcrumbs for a specific workspace leaf
    */
   private updateBreadcrumbsForLeaf(leaf: WorkspaceLeaf): void {
+    if (!this.graph) throw "Graph not initialized";
     const view = leaf.view;
 
     if (!(view instanceof MarkdownView)) {
