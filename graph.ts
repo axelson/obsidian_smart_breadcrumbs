@@ -145,7 +145,7 @@ export class NavigationGraph {
   /**
    * Resolves a link text to a normalized path
    */
-  private resolveLinkToPath(linkText: string, sourcePath: string): string | null {
+  private resolveLinkToNormalizedPath(linkText: string, sourcePath: string): string | null {
     const file = this.app.metadataCache.getFirstLinkpathDest(linkText, sourcePath);
     if (file && file instanceof TFile) {
       return this.normalizePath(file.path);
@@ -212,7 +212,7 @@ export class NavigationGraph {
             if (value !== undefined && value !== null) {
               const parentLinks = this.extractWikiLinksFromProperty(value);
               for (const linkText of parentLinks) {
-                const parentPath = this.resolveLinkToPath(linkText, file.path);
+                const parentPath = this.resolveLinkToNormalizedPath(linkText, file.path);
                 if (parentPath && this.nodes.has(parentPath)) {
                   const node = this.nodes.get(normalizedPath);
                   if (node) {
@@ -230,7 +230,7 @@ export class NavigationGraph {
         // because we want to find paths FROM current note TO root
         if (metadata.links) {
           for (const link of metadata.links) {
-            const targetPath = this.resolveLinkToPath(link.link, file.path);
+            const targetPath = this.resolveLinkToNormalizedPath(link.link, file.path);
             if (targetPath && this.nodes.has(targetPath)) {
               // The current file links to targetPath
               // So current file is a potential parent of targetPath (via incoming link)
@@ -313,7 +313,7 @@ export class NavigationGraph {
         if (value !== undefined && value !== null) {
           const parentLinks = this.extractWikiLinksFromProperty(value);
           for (const linkText of parentLinks) {
-            const parentPath = this.resolveLinkToPath(linkText, file.path);
+            const parentPath = this.resolveLinkToNormalizedPath(linkText, file.path);
             if (parentPath && this.nodes.has(parentPath)) {
               node.explicitParents.add(parentPath);
               node.hasExplicitParents = true;
@@ -328,7 +328,7 @@ export class NavigationGraph {
     // Update incoming links for notes this file links to
     if (metadata?.links) {
       for (const link of metadata.links) {
-        const targetPath = this.resolveLinkToPath(link.link, file.path);
+        const targetPath = this.resolveLinkToNormalizedPath(link.link, file.path);
         if (targetPath && this.nodes.has(targetPath)) {
           const targetNode = this.nodes.get(targetPath);
           if (targetNode) {
