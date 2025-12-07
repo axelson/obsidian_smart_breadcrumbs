@@ -13,6 +13,21 @@ Smart Breadcrumbs is an Obsidian plugin that displays breadcrumb navigation show
 - `npm run build` - Production build with type checking (runs `tsc -noEmit -skipLibCheck` then bundles with esbuild)
 - `npm run version` - Bump version and update manifest/versions files
 
+### Testing
+- `npm test` (or `bun test`) - Run the test suite
+- `npm run test:watch` (or `bun test --watch`) - Run tests in watch mode
+
+The project uses Bun as the test runner. Tests are located in the `tests/` directory:
+- `tests/graph.test.ts` - Tests for graph building and node management
+- `tests/pathfinding.test.ts` - Tests for Dijkstra's pathfinding algorithm
+- `tests/settings.test.ts` - Tests for settings configuration
+- `tests/test-utils.ts` - Mock implementations of Obsidian APIs
+- `tests/setup.ts` - Test setup file that mocks the Obsidian module
+
+**Important**: The test mocks use the "incoming links as parents" model, where parent notes link TO their children (not the other way around). When writing tests, remember:
+- If @@Index should be a parent of Child, then @@Index must link to Child
+- Explicit parent properties (frontmatter) take precedence over incoming links
+
 ### Type Checking
 The build command runs TypeScript type checking before bundling. For standalone type checking during development, run:
 ```bash

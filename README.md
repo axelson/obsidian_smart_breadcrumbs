@@ -7,6 +7,7 @@ An Obsidian plugin that displays breadcrumb navigation showing the shortest path
 - **Shortest Path Navigation**: Uses Dijkstra's algorithm to find the optimal path from any note back to your root/index note
 - **Parent Property Support**: Define explicit parent relationships using frontmatter properties
 - **Link-Based Discovery**: Automatically discovers paths through wiki links when no explicit parent is defined
+  - This link-based graph structure uses an "incoming links as parents" model, where parent notes link TO their children (not the other way around). For example: if @@Index should be a parent of Child, then @@Index must link to Child
 - **Multiple Path Detection**: Shows alternative paths when multiple equal-length paths exist
 - **Customizable Display**: Configure the root note, folder scope, parent properties, and separator
 - **Performance Optimized**: Caches the navigation graph and computes paths efficiently

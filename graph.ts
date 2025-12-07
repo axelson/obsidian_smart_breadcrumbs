@@ -290,6 +290,7 @@ export class NavigationGraph {
     // Remove old edges involving this node
     if (existingNode) {
       // Remove this node from other nodes' incomingLinks
+      // This is expensive because we need to iterate over ALL the nodes!
       for (const [, node] of this.nodes) {
         node.incomingLinks.delete(normalizedPath);
       }
