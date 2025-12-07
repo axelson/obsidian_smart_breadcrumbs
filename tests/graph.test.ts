@@ -144,6 +144,270 @@ describe("NavigationGraph", () => {
       }
     });
   });
+
+  describe("Explicit Parent Properties", () => {
+    describe("Basic Functionality", () => {
+      test("single explicit parent (string value)", async () => {
+        setupMockVault(app, [
+          { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["Parent"] },
+          { path: "Permanent Notes/Parent.md", basename: "Parent" },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: "[[Parent]]" },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        expect(result.primaryPath).toBeDefined();
+        expect(result.primaryPath?.nodes).toEqual([
+          "Permanent Notes/@@Index.md",
+          "Permanent Notes/Parent.md",
+          "Permanent Notes/Child.md",
+        ]);
+        expect(result.primaryPath?.distance).toBe(2);
+      });
+
+      test("multiple explicit parents (array value)", async () => {
+        setupMockVault(app, [
+          {
+            path: "Permanent Notes/@@Index.md",
+            basename: "@@Index",
+            links: ["Parent1", "Parent2"],
+          },
+          { path: "Permanent Notes/Parent1.md", basename: "Parent1" },
+          { path: "Permanent Notes/Parent2.md", basename: "Parent2" },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: ["[[Parent1]]", "[[Parent2]]"] },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        expect(result.primaryPath).toBeDefined();
+        expect(result.primaryPath?.distance).toBe(2);
+        // Should have multiple paths through both parents
+        expect(result.alternatePaths.length).toBeGreaterThanOrEqual(1);
+      });
+    });
+
+    describe("Link Format Parsing", () => {
+      test("basic wiki link [[Note]]", async () => {
+        setupMockVault(app, [
+          { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["Parent"] },
+          { path: "Permanent Notes/Parent.md", basename: "Parent" },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: "[[Parent]]" },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        expect(result.primaryPath).toBeDefined();
+        expect(result.primaryPath?.nodes).toContain("Permanent Notes/Parent.md");
+      });
+    });
+
+    describe("Priority Rules", () => {
+      test("explicit parents override all incoming links", async () => {
+        setupMockVault(app, [
+          {
+            path: "Permanent Notes/@@Index.md",
+            basename: "@@Index",
+            links: ["ExplicitParent", "IncomingLink1", "IncomingLink2", "IncomingLink3"],
+          },
+          { path: "Permanent Notes/ExplicitParent.md", basename: "ExplicitParent" },
+          {
+            path: "Permanent Notes/IncomingLink1.md",
+            basename: "IncomingLink1",
+            links: ["Child"],
+          },
+          {
+            path: "Permanent Notes/IncomingLink2.md",
+            basename: "IncomingLink2",
+            links: ["Child"],
+          },
+          {
+            path: "Permanent Notes/IncomingLink3.md",
+            basename: "IncomingLink3",
+            links: ["Child"],
+          },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: "[[ExplicitParent]]" },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        expect(result.primaryPath).toBeDefined();
+        // Should ONLY go through ExplicitParent, not any of the incoming links
+        expect(result.primaryPath?.nodes).toContain("Permanent Notes/ExplicitParent.md");
+        expect(result.primaryPath?.nodes).not.toContain("Permanent Notes/IncomingLink1.md");
+        expect(result.primaryPath?.nodes).not.toContain("Permanent Notes/IncomingLink2.md");
+        expect(result.primaryPath?.nodes).not.toContain("Permanent Notes/IncomingLink3.md");
+        // Should have no alternate paths through incoming links
+        expect(result.alternatePaths.length).toBe(0);
+      });
+
+      test("explicit parent works without incoming links", async () => {
+        setupMockVault(app, [
+          { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["Parent"] },
+          // Parent does NOT link to Child
+          { path: "Permanent Notes/Parent.md", basename: "Parent" },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: "[[Parent]]" },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        expect(result.primaryPath).toBeDefined();
+        expect(result.primaryPath?.nodes).toEqual([
+          "Permanent Notes/@@Index.md",
+          "Permanent Notes/Parent.md",
+          "Permanent Notes/Child.md",
+        ]);
+      });
+    });
+
+    describe("Edge Cases", () => {
+      test("nonexistent explicit parent", async () => {
+        setupMockVault(app, [
+          { path: "Permanent Notes/@@Index.md", basename: "@@Index" },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: "[[NonexistentParent]]" },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        // Should not find a path since the explicit parent doesn't exist
+        expect(result.primaryPath).toBeNull();
+      });
+
+      test("empty parent array", async () => {
+        setupMockVault(app, [
+          { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["Child"] },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: [] },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        // Empty array should be treated as "no explicit parents"
+        // so it should fall back to incoming links
+        expect(result.primaryPath).toBeDefined();
+        expect(result.primaryPath?.nodes).toEqual([
+          "Permanent Notes/@@Index.md",
+          "Permanent Notes/Child.md",
+        ]);
+      });
+
+      test("malformed frontmatter values", async () => {
+        setupMockVault(app, [
+          { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["Child"] },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: "Parent" }, // Missing wiki link brackets
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        // Should fall back to incoming links since frontmatter is malformed
+        expect(result.primaryPath).toBeDefined();
+        expect(result.primaryPath?.nodes).toEqual([
+          "Permanent Notes/@@Index.md",
+          "Permanent Notes/Child.md",
+        ]);
+      });
+    });
+
+    describe("Path Finding", () => {
+      test("chooses shortest explicit parent path", async () => {
+        setupMockVault(app, [
+          {
+            path: "Permanent Notes/@@Index.md",
+            basename: "@@Index",
+            links: ["DirectParent", "IndirectParent"],
+          },
+          // DirectParent is 1 hop from root
+          { path: "Permanent Notes/DirectParent.md", basename: "DirectParent" },
+          // IndirectParent -> LongPath is 2 hops from root
+          {
+            path: "Permanent Notes/IndirectParent.md",
+            basename: "IndirectParent",
+            links: ["LongPath"],
+          },
+          { path: "Permanent Notes/LongPath.md", basename: "LongPath" },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: ["[[DirectParent]]", "[[LongPath]]"] },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        expect(result.primaryPath).toBeDefined();
+        // Should choose DirectParent (2 hops total) over LongPath (3 hops total)
+        expect(result.primaryPath?.distance).toBe(2);
+        expect(result.primaryPath?.nodes).toContain("Permanent Notes/DirectParent.md");
+      });
+
+      test("creates multiple paths from multiple explicit parents", async () => {
+        setupMockVault(app, [
+          {
+            path: "Permanent Notes/@@Index.md",
+            basename: "@@Index",
+            links: ["Parent1", "Parent2", "Parent3"],
+          },
+          { path: "Permanent Notes/Parent1.md", basename: "Parent1" },
+          { path: "Permanent Notes/Parent2.md", basename: "Parent2" },
+          { path: "Permanent Notes/Parent3.md", basename: "Parent3" },
+          {
+            path: "Permanent Notes/Child.md",
+            basename: "Child",
+            frontmatter: { parent: ["[[Parent1]]", "[[Parent2]]", "[[Parent3]]"] },
+          },
+        ]);
+
+        await graph.build(false);
+        const result = graph.findPaths("Permanent Notes/Child.md");
+
+        expect(result.primaryPath).toBeDefined();
+        expect(result.primaryPath?.distance).toBe(2);
+        // Should have 2 alternate paths (3 total paths, 1 primary + 2 alternates)
+        expect(result.alternatePaths.length).toBe(2);
+        // All paths should be same distance
+        expect(result.alternatePaths.every((path) => path.distance === 2)).toBe(true);
+      });
+    });
+  });
 });
 
 // Import helper for creating test files
