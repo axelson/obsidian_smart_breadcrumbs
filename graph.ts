@@ -237,8 +237,10 @@ export class NavigationGraph {
             if (!targetHasExplicitParents) {
               // The current file links to targetPath
               // So current file is a potential parent of targetPath (via incoming link)
-              // Add edge from target to source (child to parent)
-              this.graph.addEdge(targetPath, normalizedPath);
+              // Add edge from target to source (child to parent) if it doesn't already exist
+              if (!this.graph.hasEdge(targetPath, normalizedPath)) {
+                this.graph.addEdge(targetPath, normalizedPath);
+              }
             }
           }
         }
@@ -335,7 +337,10 @@ export class NavigationGraph {
             "hasExplicitParents"
           );
           if (!targetHasExplicitParents) {
-            this.graph.addEdge(targetPath, normalizedPath);
+            // Add edge only if it doesn't already exist (handles duplicate links)
+            if (!this.graph.hasEdge(targetPath, normalizedPath)) {
+              this.graph.addEdge(targetPath, normalizedPath);
+            }
           }
         }
       }

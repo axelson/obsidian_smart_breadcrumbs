@@ -161,6 +161,36 @@ describe("NavigationGraph", () => {
       expect(stats.edgeCount).toBeGreaterThan(0);
     });
 
+    test("handles multiple links to the same file without duplicate edges", async () => {
+      setupMockVault(app, [
+        {
+          path: "Permanent Notes/@@Index.md",
+          basename: "@@Index",
+          links: ["Child", "Child", "Child"], // Multiple links to same file
+        },
+        { path: "Permanent Notes/Child.md", basename: "Child" },
+      ]);
+
+      // Should build successfully without throwing duplicate edge error
+      await graph.build(false);
+      const stats = graph.getStats();
+
+      expect(stats.nodeCount).toBe(2);
+      expect(stats.edgeCount).toBe(1); // Should only have one edge, not three
+
+      // Verify root is detected
+      const rootPath = graph.getRootPath();
+      expect(rootPath).toBe("Permanent Notes/@@Index.md");
+
+      // Verify Child can find path to @@Index
+      const result = graph.findPaths("Permanent Notes/Child.md");
+      expect(result.primaryPath).toBeDefined();
+      expect(result.primaryPath?.nodes).toEqual([
+        "Permanent Notes/@@Index.md",
+        "Permanent Notes/Child.md",
+      ]);
+    });
+
     test("prioritizes explicit parent properties over incoming links", async () => {
       setupMockVault(app, [
         { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["Parent1", "Parent2"] },
