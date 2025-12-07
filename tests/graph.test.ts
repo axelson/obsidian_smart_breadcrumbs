@@ -58,6 +58,45 @@ describe("NavigationGraph", () => {
       expect(stats.nodeCount).toBe(3);
     });
 
+    test("preserves existing breadcrumbs when new file is created", async () => {
+      // Setup initial graph:
+      // @@Index -> Parent -> Child
+      // If we update Parent, Child's breadcrumb should still work
+      setupMockVault(app, [
+        { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["Parent"] },
+        { path: "Permanent Notes/Parent.md", basename: "Parent", links: ["Child"] },
+        { path: "Permanent Notes/Child.md", basename: "Child" },
+      ]);
+
+      await graph.build(false);
+
+      // Verify initial breadcrumb for Child exists
+      const initialResult = graph.findPaths("Permanent Notes/Child.md");
+      expect(initialResult.primaryPath).toBeDefined();
+      expect(initialResult.primaryPath?.nodes).toEqual([
+        "Permanent Notes/@@Index.md",
+        "Permanent Notes/Parent.md",
+        "Permanent Notes/Child.md",
+      ]);
+
+      // Simulate updating the Parent file (e.g., modifying its content)
+      const { file: updatedFile, cache: updatedCache } = createTestFile(
+        "Permanent Notes/Parent.md",
+        { basename: "Parent", links: ["Child"] }
+      );
+      app.metadataCache.setFileCache(updatedFile.path, updatedCache);
+      await graph.updateFile(updatedFile as any);
+
+      // Verify Child's breadcrumb still works after Parent is updated
+      const afterResult = graph.findPaths("Permanent Notes/Child.md");
+      expect(afterResult.primaryPath).toBeDefined();
+      expect(afterResult.primaryPath?.nodes).toEqual([
+        "Permanent Notes/@@Index.md",
+        "Permanent Notes/Parent.md",
+        "Permanent Notes/Child.md",
+      ]);
+    });
+
     test("identifies root note correctly", async () => {
       setupMockVault(app, [
         { path: "Permanent Notes/@@Index.md", basename: "@@Index" },

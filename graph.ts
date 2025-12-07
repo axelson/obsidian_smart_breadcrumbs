@@ -288,22 +288,21 @@ export class NavigationGraph {
     // Clear path cache since relationships may have changed
     this.pathCache.clear();
 
-    // Remove all edges for this node (both incoming and outgoing)
+    // Capture edges before dropping the node (from other nodes pointing to this node)
+    const outgoingEdges: string[] = hasNode ? this.graph.outNeighbors(normalizedPath) : [];
+
+    // Drop the node if it exists, then re-add it
+    // This ensures we rebuild edges correctly without clearing edges from other nodes
     if (hasNode) {
-      this.graph.clearEdges(normalizedPath);
-    } else {
-      // Add the node if it doesn't exist
-      this.graph.addNode(normalizedPath, {
-        path: file.path,
-        name: file.basename,
-        hasExplicitParents: false,
-      });
+      this.graph.dropNode(normalizedPath);
     }
 
-    // Update node attributes
-    this.graph.setNodeAttribute(normalizedPath, "path", file.path);
-    this.graph.setNodeAttribute(normalizedPath, "name", file.basename);
-    this.graph.setNodeAttribute(normalizedPath, "hasExplicitParents", false);
+    // Add the node (fresh)
+    this.graph.addNode(normalizedPath, {
+      path: file.path,
+      name: file.basename,
+      hasExplicitParents: false,
+    });
 
     // Process explicit parents from frontmatter
     const metadata = this.app.metadataCache.getFileCache(file);
@@ -338,6 +337,22 @@ export class NavigationGraph {
           if (!targetHasExplicitParents) {
             this.graph.addEdge(targetPath, normalizedPath);
           }
+        }
+      }
+    }
+
+    // Restore edges that were captured before dropping the node
+    // Only restore if this node doesn't have explicit parents
+    const updatedHasExplicitParents = this.graph.getNodeAttribute(
+      normalizedPath,
+      "hasExplicitParents"
+    );
+    if (!updatedHasExplicitParents) {
+      // Restore outgoing edges (edges for notes point to this node, i.e. parents)
+      for (const targetNode of outgoingEdges) {
+        // Only restore edge if the target node still exists and edge doesn't already exist
+        if (this.graph.hasNode(targetNode) && !this.graph.hasEdge(normalizedPath, targetNode)) {
+          this.graph.addEdge(normalizedPath, targetNode);
         }
       }
     }
