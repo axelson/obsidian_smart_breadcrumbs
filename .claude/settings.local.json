@@ -1,10 +1,6 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(~/.bun/bin/bun install:*)",
-      "Bash(~/.bun/bin/bun test:*)",
-      "Bash(cat:*)"
-    ],
+    "allow": ["Bash(~/.bun/bin/bun install:*)", "Bash(~/.bun/bin/bun test:*)", "Bash(cat:*)"],
     "deny": [],
     "ask": []
   }

@@ -23,6 +23,7 @@ An Obsidian plugin that displays breadcrumb navigation showing the shortest path
 ### From Source
 
 1. Clone this repository into your vault's `.obsidian/plugins/` directory:
+
    ```bash
    cd /path/to/your/vault/.obsidian/plugins
    git clone <repository-url> smart-breadcrumbs
@@ -30,11 +31,13 @@ An Obsidian plugin that displays breadcrumb navigation showing the shortest path
    ```
 
 2. Install dependencies:
+
    ```bash
    npm install
    ```
 
 3. Build the plugin:
+
    ```bash
    npm run build
    ```
@@ -79,6 +82,7 @@ Access the plugin settings through Obsidian Settings → Community Plugins → S
 - All configured properties are treated equally
 
 Example frontmatter:
+
 ```yaml
 ---
 parent: "[[Psychology]]"
@@ -86,6 +90,7 @@ parent: "[[Psychology]]"
 ```
 
 Or with multiple parents:
+
 ```yaml
 ---
 parent: ["[[Psychology]]", "[[Cognitive Science]]"]
@@ -95,7 +100,7 @@ up: "[[School Subjects]]"
 
 ### Breadcrumb Separator
 
-- **Default**: ` > `
+- **Default**: `>`
 - The string displayed between breadcrumb segments
 
 ## How It Works

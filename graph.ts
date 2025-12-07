@@ -110,8 +110,7 @@ export class NavigationGraph {
     }
     // Check if the file path starts with the folder path
     const normalizedFolder = folder.replace(/\/$/, ""); // Remove trailing slash
-    return file.path.startsWith(normalizedFolder + "/") ||
-           file.parent?.path === normalizedFolder;
+    return file.path.startsWith(normalizedFolder + "/") || file.parent?.path === normalizedFolder;
   }
 
   /**
@@ -576,8 +575,10 @@ export class NavigationGraph {
     }
     const normalizedFolder = folder.replace(/\/$/, "");
     const normalizedPath = filePath.replace(/\/$/, "");
-    return normalizedPath.startsWith(normalizedFolder + "/") ||
-           normalizedPath.split("/").slice(0, -1).join("/") === normalizedFolder;
+    return (
+      normalizedPath.startsWith(normalizedFolder + "/") ||
+      normalizedPath.split("/").slice(0, -1).join("/") === normalizedFolder
+    );
   }
 
   /**

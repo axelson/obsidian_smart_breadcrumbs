@@ -135,9 +135,7 @@ export class SmartBreadcrumbsSettingTab extends PluginSettingTab {
     }
 
     // Check if folder exists
-    const folder = this.app.vault.getAbstractFileByPath(
-      this.plugin.settings.permanentNotesFolder
-    );
+    const folder = this.app.vault.getAbstractFileByPath(this.plugin.settings.permanentNotesFolder);
 
     if (!folder) {
       statusEl.createEl("p", {

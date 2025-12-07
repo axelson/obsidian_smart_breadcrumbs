@@ -1,0 +1,15 @@
+# Dependencies
+node_modules
+
+# Build output
+main.js
+
+# Type definitions
+*.d.ts
+
+# Lock files
+package-lock.json
+bun.lockb
+
+# Git
+.git

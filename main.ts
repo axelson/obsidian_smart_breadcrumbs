@@ -1,17 +1,5 @@
-import {
-  Plugin,
-  MarkdownView,
-  TFile,
-  TFolder,
-  WorkspaceLeaf,
-  debounce,
-  Debouncer,
-} from "obsidian";
-import {
-  SmartBreadcrumbsSettings,
-  DEFAULT_SETTINGS,
-  SmartBreadcrumbsSettingTab,
-} from "./settings";
+import { Plugin, MarkdownView, TFile, TFolder, WorkspaceLeaf, debounce, Debouncer } from "obsidian";
+import { SmartBreadcrumbsSettings, DEFAULT_SETTINGS, SmartBreadcrumbsSettingTab } from "./settings";
 import { NavigationGraph, BreadcrumbPath, BreadcrumbResult } from "./graph";
 
 /**
@@ -411,8 +399,9 @@ export default class SmartBreadcrumbsPlugin extends Plugin {
     if (!result.primaryPath) return;
 
     const path = result.primaryPath;
-    const contentEl = view.containerEl.querySelector(".markdown-source-view") ||
-                      view.containerEl.querySelector(".markdown-reading-view");
+    const contentEl =
+      view.containerEl.querySelector(".markdown-source-view") ||
+      view.containerEl.querySelector(".markdown-reading-view");
 
     if (!contentEl) return;
 

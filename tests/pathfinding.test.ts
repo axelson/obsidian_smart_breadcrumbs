@@ -26,7 +26,10 @@ describe("Pathfinding Algorithm", () => {
       expect(result.primaryPath).toBeDefined();
       expect(result.primaryPath?.nodes).toHaveLength(2);
       expect(result.primaryPath?.distance).toBe(1);
-      expect(result.primaryPath?.nodes).toEqual([ "Permanent Notes/@@Index.md", "Permanent Notes/Child.md" ])
+      expect(result.primaryPath?.nodes).toEqual([
+        "Permanent Notes/@@Index.md",
+        "Permanent Notes/Child.md",
+      ]);
     });
 
     test("finds shortest path through multiple hops", async () => {
@@ -64,9 +67,7 @@ describe("Pathfinding Algorithm", () => {
     });
 
     test("does not show breadcrumbs on root note itself", async () => {
-      setupMockVault(app, [
-        { path: "Permanent Notes/@@Index.md", basename: "@@Index" },
-      ]);
+      setupMockVault(app, [{ path: "Permanent Notes/@@Index.md", basename: "@@Index" }]);
 
       await graph.build(false);
       const result = graph.findPaths("Permanent Notes/@@Index.md");
@@ -78,11 +79,19 @@ describe("Pathfinding Algorithm", () => {
   describe("Shortest Path Selection", () => {
     test("chooses shortest path when multiple paths exist", async () => {
       setupMockVault(app, [
-        { path: "Permanent Notes/@@Index.md", basename: "@@Index", links: ["DirectParent", "IndirectParent"] },
+        {
+          path: "Permanent Notes/@@Index.md",
+          basename: "@@Index",
+          links: ["DirectParent", "IndirectParent"],
+        },
         // Direct path (distance 1): @@Index -> DirectParent -> Child
         { path: "Permanent Notes/DirectParent.md", basename: "DirectParent", links: ["Child"] },
         // Longer path (distance 2): @@Index -> IndirectParent -> LongParent -> Child
-        { path: "Permanent Notes/IndirectParent.md", basename: "IndirectParent", links: ["LongParent"] },
+        {
+          path: "Permanent Notes/IndirectParent.md",
+          basename: "IndirectParent",
+          links: ["LongParent"],
+        },
         { path: "Permanent Notes/LongParent.md", basename: "LongParent", links: ["Child"] },
         { path: "Permanent Notes/Child.md", basename: "Child" },
       ]);
@@ -194,9 +203,7 @@ describe("Pathfinding Algorithm", () => {
     });
 
     test("handles missing root note", async () => {
-      setupMockVault(app, [
-        { path: "Permanent Notes/Note1.md", basename: "Note1" },
-      ]);
+      setupMockVault(app, [{ path: "Permanent Notes/Note1.md", basename: "Note1" }]);
 
       await graph.build(false);
       const result = graph.findPaths("Permanent Notes/Note1.md");
