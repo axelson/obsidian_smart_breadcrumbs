@@ -184,3 +184,7 @@ MIT License
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues and pull requests.
+
+## TODO:
+
+- [ ] Fix some duplicated logic, such as "Add edge from target to source (child to parent) if it doesn't already exist" which shows up twice
