@@ -7,6 +7,7 @@
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
+    "release": "node release.mjs",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "format": "prettier --write \"**/*.{ts,js,json,md,mjs}\"",

@@ -13,6 +13,7 @@ Smart Breadcrumbs is an Obsidian plugin that displays breadcrumb navigation show
 - `npm run dev` - Start development mode with hot reload (watches for changes)
 - `npm run build` - Production build with type checking (runs `tsc -noEmit -skipLibCheck` then bundles with esbuild)
 - `npm run version` - Bump version and update manifest/versions files
+- `npm run release` - Create a GitHub release (build, tag, and publish)
 
 ### Testing
 
@@ -52,6 +53,27 @@ The build command runs TypeScript type checking before bundling. For standalone 
 ```bash
 npx tsc -noEmit -skipLibCheck
 ```
+
+### Releasing
+
+To create a new release:
+
+1. **Update version**: Run `npm version [patch|minor|major]` to bump the version in package.json, manifest.json, and versions.json
+2. **Commit changes**: Commit the version changes with `git commit -m "Bump version to X.X.X"`
+3. **Create release**: Run `npm run release` to build, tag, and create a GitHub release
+
+The release script will:
+
+- Verify there are no uncommitted changes
+- Build the plugin with type checking
+- Create a git tag matching the version in manifest.json
+- Push the tag to the remote repository
+- Create a GitHub release with main.js and manifest.json attached
+
+**Release options:**
+
+- `npm run release -- --draft` - Create a draft release (not published)
+- `npm run release -- --prerelease` - Mark as a prerelease version
 
 ## Architecture
 
