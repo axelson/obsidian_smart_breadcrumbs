@@ -247,7 +247,8 @@ export class NavigationGraph {
       this.isBuilt = true;
 
       if (showProgress && notice) {
-        notice.setMessage(`Smart Breadcrumbs: Graph built with ${this.graph.order} notes`);
+        const stats = this.getStats();
+        notice.setMessage(`Smart Breadcrumbs: Graph built with ${stats.nodeCount} notes`);
         setTimeout(() => notice?.hide(), 2000);
       }
     } catch (error) {
