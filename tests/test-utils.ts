@@ -1,5 +1,6 @@
-// Import the mocked obsidian classes
-import { TFile as ObsidianTFile } from "obsidian";
+// Import TFile from the mocked obsidian module
+// At runtime this will be the mocked version from setup.ts
+import { TFile } from "obsidian";
 
 /**
  * Mock implementation of Obsidian's App class for testing
@@ -18,10 +19,13 @@ export class MockApp {
 }
 
 /**
- * Use the mocked TFile from obsidian
+ * Extended TFile for testing - uses the mocked TFile from setup.ts
+ * The type assertion is needed because TypeScript sees the real Obsidian types,
+ * but at runtime we get the mocked version which has a different constructor signature
  */
-export class MockTFile extends ObsidianTFile {
+export class MockTFile extends TFile {
   constructor(path: string, basename?: string) {
+    // @ts-ignore - The mocked TFile constructor accepts a path argument
     super(path);
     if (basename) {
       this.basename = basename;

@@ -4,7 +4,8 @@
       "Bash(~/.bun/bin/bun install:*)",
       "Bash(~/.bun/bin/bun test:*)",
       "Bash(cat:*)",
-      "Bash(bun test:*)"
+      "Bash(bun test:*)",
+      "Bash(npm test)"
     ],
     "deny": [],
     "ask": []
