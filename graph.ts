@@ -1,20 +1,15 @@
 import { App, TFile, Notice } from "obsidian";
 import type { SmartBreadcrumbsSettings } from "./settings";
+import { DirectedGraph } from "graphology";
 
 /**
- * Represents a node in the navigation graph
+ * Attributes stored on each node in the graph
  */
-interface GraphNode {
-  /** Normalized path (lowercase, without .md) for consistent lookups */
-  normalizedPath: string;
+interface NodeAttributes {
   /** Original file path */
   path: string;
   /** Display name (basename without .md) */
   name: string;
-  /** Paths to nodes that link TO this node (potential parents) */
-  incomingLinks: Set<string>;
-  /** Paths from explicit parent properties (wiki links in frontmatter) */
-  explicitParents: Set<string>;
   /** Whether this node has any explicit parent properties set */
   hasExplicitParents: boolean;
 }
@@ -62,8 +57,8 @@ export class NavigationGraph {
   private app: App;
   private settings: SmartBreadcrumbsSettings;
 
-  /** Map from normalized path to graph node */
-  private nodes: Map<string, GraphNode> = new Map();
+  /** Directed graph storing nodes and edges */
+  private graph: DirectedGraph<NodeAttributes> = new DirectedGraph();
 
   /** Cache of computed paths: normalized path -> BreadcrumbResult */
   private pathCache: Map<string, BreadcrumbResult> = new Map();
@@ -164,7 +159,7 @@ export class NavigationGraph {
     }
 
     try {
-      this.nodes.clear();
+      this.graph.clear();
       this.pathCache.clear();
       this.rootPath = null;
 
@@ -181,15 +176,11 @@ export class NavigationGraph {
       // First pass: Create all nodes
       for (const file of files) {
         const normalizedPath = this.normalizePath(file.path);
-        const node: GraphNode = {
-          normalizedPath,
+        this.graph.addNode(normalizedPath, {
           path: file.path,
           name: file.basename,
-          incomingLinks: new Set(),
-          explicitParents: new Set(),
           hasExplicitParents: false,
-        };
-        this.nodes.set(normalizedPath, node);
+        });
 
         // Check if this is the root note
         if (this.normalizeName(file.basename) === this.normalizeName(this.settings.rootNoteName)) {
@@ -198,6 +189,7 @@ export class NavigationGraph {
       }
 
       // Second pass: Build edges
+      // First, collect explicit parents for all nodes
       for (const file of files) {
         const normalizedPath = this.normalizePath(file.path);
         const metadata = this.app.metadataCache.getFileCache(file);
@@ -212,32 +204,41 @@ export class NavigationGraph {
               const parentLinks = this.extractWikiLinksFromProperty(value);
               for (const linkText of parentLinks) {
                 const parentPath = this.resolveLinkToNormalizedPath(linkText, file.path);
-                if (parentPath && this.nodes.has(parentPath)) {
-                  const node = this.nodes.get(normalizedPath);
-                  if (node) {
-                    node.explicitParents.add(parentPath);
-                    node.hasExplicitParents = true;
-                  }
+                if (parentPath && this.graph.hasNode(parentPath)) {
+                  // Add edge from child to parent
+                  this.graph.addEdge(normalizedPath, parentPath);
+                  // Mark this node as having explicit parents
+                  this.graph.setNodeAttribute(normalizedPath, "hasExplicitParents", true);
                 }
               }
             }
           }
         }
+      }
+
+      // Third pass: Add incoming link edges (only for nodes without explicit parents)
+      for (const file of files) {
+        const normalizedPath = this.normalizePath(file.path);
+        const metadata = this.app.metadataCache.getFileCache(file);
+
+        if (!metadata || !metadata.links) continue;
 
         // Process outgoing links to build incoming links for other notes
         // We create edges FROM target TO source (reverse direction)
         // because we want to find paths FROM current note TO root
-        if (metadata.links) {
-          for (const link of metadata.links) {
-            const targetPath = this.resolveLinkToNormalizedPath(link.link, file.path);
-            if (targetPath && this.nodes.has(targetPath)) {
+        for (const link of metadata.links) {
+          const targetPath = this.resolveLinkToNormalizedPath(link.link, file.path);
+          if (targetPath && this.graph.hasNode(targetPath)) {
+            // Only add incoming link edge if target doesn't have explicit parents
+            const targetHasExplicitParents = this.graph.getNodeAttribute(
+              targetPath,
+              "hasExplicitParents"
+            );
+            if (!targetHasExplicitParents) {
               // The current file links to targetPath
               // So current file is a potential parent of targetPath (via incoming link)
-              // We add current file to targetPath's incomingLinks
-              const targetNode = this.nodes.get(targetPath);
-              if (targetNode) {
-                targetNode.incomingLinks.add(normalizedPath);
-              }
+              // Add edge from target to source (child to parent)
+              this.graph.addEdge(targetPath, normalizedPath);
             }
           }
         }
@@ -246,7 +247,7 @@ export class NavigationGraph {
       this.isBuilt = true;
 
       if (showProgress && notice) {
-        notice.setMessage(`Smart Breadcrumbs: Graph built with ${this.nodes.size} notes`);
+        notice.setMessage(`Smart Breadcrumbs: Graph built with ${this.graph.order} notes`);
         setTimeout(() => notice?.hide(), 2000);
       }
     } catch (error) {
@@ -273,11 +274,11 @@ export class NavigationGraph {
 
     const isInFolder = this.isInPermanentNotesFolder(file);
     const normalizedPath = this.normalizePath(file.path);
-    const existingNode = this.nodes.get(normalizedPath);
+    const hasNode = this.graph.hasNode(normalizedPath);
 
     if (!isInFolder) {
       // File is not in our folder - remove it if it was tracked
-      if (existingNode) {
+      if (hasNode) {
         this.removeNode(normalizedPath);
       }
       return;
@@ -286,26 +287,24 @@ export class NavigationGraph {
     // Clear path cache since relationships may have changed
     this.pathCache.clear();
 
-    // Remove old edges involving this node
-    if (existingNode) {
-      // Remove this node from other nodes' incomingLinks
-      // This is expensive because we need to iterate over ALL the nodes!
-      for (const [, node] of this.nodes) {
-        node.incomingLinks.delete(normalizedPath);
-      }
+    // Remove all edges for this node (both incoming and outgoing)
+    if (hasNode) {
+      this.graph.clearEdges(normalizedPath);
+    } else {
+      // Add the node if it doesn't exist
+      this.graph.addNode(normalizedPath, {
+        path: file.path,
+        name: file.basename,
+        hasExplicitParents: false,
+      });
     }
 
-    // Create or update the node
-    const node: GraphNode = {
-      normalizedPath,
-      path: file.path,
-      name: file.basename,
-      incomingLinks: existingNode?.incomingLinks || new Set(),
-      explicitParents: new Set(),
-      hasExplicitParents: false,
-    };
+    // Update node attributes
+    this.graph.setNodeAttribute(normalizedPath, "path", file.path);
+    this.graph.setNodeAttribute(normalizedPath, "name", file.basename);
+    this.graph.setNodeAttribute(normalizedPath, "hasExplicitParents", false);
 
-    // Update explicit parents from frontmatter
+    // Process explicit parents from frontmatter
     const metadata = this.app.metadataCache.getFileCache(file);
     if (metadata?.frontmatter) {
       for (const prop of this.settings.parentProperties) {
@@ -314,25 +313,29 @@ export class NavigationGraph {
           const parentLinks = this.extractWikiLinksFromProperty(value);
           for (const linkText of parentLinks) {
             const parentPath = this.resolveLinkToNormalizedPath(linkText, file.path);
-            if (parentPath && this.nodes.has(parentPath)) {
-              node.explicitParents.add(parentPath);
-              node.hasExplicitParents = true;
+            if (parentPath && this.graph.hasNode(parentPath)) {
+              // Add edge from child to parent
+              this.graph.addEdge(normalizedPath, parentPath);
+              this.graph.setNodeAttribute(normalizedPath, "hasExplicitParents", true);
             }
           }
         }
       }
     }
 
-    this.nodes.set(normalizedPath, node);
-
-    // Update incoming links for notes this file links to
-    if (metadata?.links) {
+    // Update incoming links for notes this file links to (only if no explicit parents)
+    const hasExplicitParents = this.graph.getNodeAttribute(normalizedPath, "hasExplicitParents");
+    if (!hasExplicitParents && metadata?.links) {
       for (const link of metadata.links) {
         const targetPath = this.resolveLinkToNormalizedPath(link.link, file.path);
-        if (targetPath && this.nodes.has(targetPath)) {
-          const targetNode = this.nodes.get(targetPath);
-          if (targetNode) {
-            targetNode.incomingLinks.add(normalizedPath);
+        if (targetPath && this.graph.hasNode(targetPath)) {
+          // Only add if target doesn't have explicit parents
+          const targetHasExplicitParents = this.graph.getNodeAttribute(
+            targetPath,
+            "hasExplicitParents"
+          );
+          if (!targetHasExplicitParents) {
+            this.graph.addEdge(targetPath, normalizedPath);
           }
         }
       }
@@ -353,24 +356,23 @@ export class NavigationGraph {
     // Clear path cache
     this.pathCache.clear();
 
-    // Remove from other nodes' incoming links
-    for (const [, node] of this.nodes) {
-      node.incomingLinks.delete(normalizedPath);
+    // Remove the node (this also removes all edges)
+    if (this.graph.hasNode(normalizedPath)) {
+      this.graph.dropNode(normalizedPath);
     }
-
-    // Remove the node itself
-    this.nodes.delete(normalizedPath);
 
     // Update root if necessary
     if (this.rootPath === normalizedPath) {
       this.rootPath = null;
       // Try to find the root again
-      for (const [path, node] of this.nodes) {
-        if (this.normalizeName(node.name) === this.normalizeName(this.settings.rootNoteName)) {
-          this.rootPath = path;
-          break;
+      this.graph.forEachNode((node, attributes) => {
+        if (
+          this.normalizeName(attributes.name) === this.normalizeName(this.settings.rootNoteName)
+        ) {
+          this.rootPath = node;
+          return true; // Break out of loop
         }
-      }
+      });
     }
   }
 
@@ -390,15 +392,12 @@ export class NavigationGraph {
   }
 
   /**
-   * Gets the potential parents for a node based on the priority rules:
-   * - If explicit parents exist, use only those
-   * - Otherwise, use incoming links
+   * Gets the potential parents for a node.
+   * Returns the outgoing neighbors (nodes this node points to).
+   * Note: If a node has explicit parents, only those edges exist in the graph.
    */
-  private getPotentialParents(node: GraphNode): string[] {
-    if (node.hasExplicitParents) {
-      return Array.from(node.explicitParents);
-    }
-    return Array.from(node.incomingLinks);
+  private getPotentialParents(nodeId: string): string[] {
+    return this.graph.outNeighbors(nodeId);
   }
 
   /**
@@ -425,8 +424,7 @@ export class NavigationGraph {
       return { primaryPath: null, alternatePaths: [], error: "Root note not found" };
     }
 
-    const startNode = this.nodes.get(normalizedPath);
-    if (!startNode) {
+    if (!this.graph.hasNode(normalizedPath)) {
       return { primaryPath: null, alternatePaths: [], error: "Note not in graph" };
     }
 
@@ -459,14 +457,13 @@ export class NavigationGraph {
       // (but we continue to find all paths with the same distance)
       if (currentPath === this.rootPath) continue;
 
-      const currentNode = this.nodes.get(currentPath);
-      if (!currentNode) continue;
+      if (!this.graph.hasNode(currentPath)) continue;
 
-      // Get potential parents based on priority rules
-      const parents = this.getPotentialParents(currentNode);
+      // Get potential parents (outgoing neighbors)
+      const parents = this.getPotentialParents(currentPath);
 
       for (const parentPath of parents) {
-        if (!this.nodes.has(parentPath)) continue;
+        if (!this.graph.hasNode(parentPath)) continue;
 
         const newDist = currentDist + 1;
         const existingDist = distances.get(parentPath);
@@ -500,11 +497,18 @@ export class NavigationGraph {
       if (current === normalizedPath) {
         const path = [...pathSoFar];
         const names = path.map((p) => {
-          const node = this.nodes.get(p);
-          return node ? node.name : p;
+          if (this.graph.hasNode(p)) {
+            return this.graph.getNodeAttribute(p, "name");
+          }
+          return p;
         });
         allPaths.push({
-          nodes: path.map((p) => this.nodes.get(p)?.path || p),
+          nodes: path.map((p) => {
+            if (this.graph.hasNode(p)) {
+              return this.graph.getNodeAttribute(p, "path");
+            }
+            return p;
+          }),
           names,
           distance: rootDistance,
         });
@@ -551,17 +555,9 @@ export class NavigationGraph {
    * Gets statistics about the graph
    */
   getStats(): GraphStats {
-    let edgeCount = 0;
-    for (const [, node] of this.nodes) {
-      if (node.hasExplicitParents) {
-        edgeCount += node.explicitParents.size;
-      } else {
-        edgeCount += node.incomingLinks.size;
-      }
-    }
     return {
-      nodeCount: this.nodes.size,
-      edgeCount,
+      nodeCount: this.graph.order,
+      edgeCount: this.graph.size,
     };
   }
 
@@ -585,8 +581,8 @@ export class NavigationGraph {
    * Gets the root note path
    */
   getRootPath(): string | null {
-    if (this.rootPath) {
-      return this.nodes.get(this.rootPath)?.path || null;
+    if (this.rootPath && this.graph.hasNode(this.rootPath)) {
+      return this.graph.getNodeAttribute(this.rootPath, "path");
     }
     return null;
   }
