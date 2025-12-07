@@ -1,10 +1,10 @@
 {
-  "id": "smart-breadcrumbs",
-  "name": "Smart Breadcrumbs",
-  "version": "1.0.0",
-  "minAppVersion": "1.0.0",
-  "description": "Displays breadcrumb navigation showing the shortest path from the current note back to a configurable root/index note using Dijkstra's algorithm.",
-  "author": "Smart Breadcrumbs",
-  "authorUrl": "",
-  "isDesktopOnly": false
+	"id": "smart-breadcrumbs",
+	"name": "Smart Breadcrumbs",
+	"version": "0.0.2",
+	"minAppVersion": "1.0.0",
+	"description": "Displays breadcrumb navigation showing the shortest path from the current note back to a configurable root/index note using Dijkstra's algorithm.",
+	"author": "Smart Breadcrumbs",
+	"authorUrl": "",
+	"isDesktopOnly": false
 }
