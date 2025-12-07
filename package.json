@@ -1,6 +1,6 @@
 {
   "name": "smart-breadcrumbs",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "description": "Obsidian plugin for breadcrumb navigation using shortest path to root note",
   "main": "main.js",
   "scripts": {
